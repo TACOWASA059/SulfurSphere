@@ -10,11 +10,10 @@ import net.minecraft.client.renderer.block.BlockStateModelSet;
 import net.minecraft.client.renderer.block.BlockModelRenderState;
 import net.minecraft.client.renderer.block.dispatch.BlockStateModelPart;
 import net.minecraft.client.renderer.block.dispatch.BlockStateModel;
-import net.minecraft.client.renderer.texture.AbstractTexture;
-import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.client.resources.model.geometry.BakedQuad;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.data.AtlasIds;
 import net.minecraft.client.resources.model.sprite.Material;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.world.level.block.state.BlockState;
@@ -41,16 +40,18 @@ public final class SulfurContainedBlockSphere {
         accessor.sulfursphere$setSpecialRendererTransformation(null);
 
         List<BlockStateModelPart> original = accessor.sulfursphere$getModelParts();
-        if (original == null || original.isEmpty()) {
-            if (sourceBlockState != null && rebuildModelPartsFromBlockState(containedBlock, sourceBlockState)) {
-                original = accessor.sulfursphere$getModelParts();
-            } else {
-                SphereGeneratedModelPart fallback = createFallbackSphere();
-                if (fallback != null) {
-                    accessor.sulfursphere$setModelParts(List.of(fallback));
-                }
-                return;
+        if ((original == null || original.isEmpty())
+                && sourceBlockState != null && rebuildModelPartsFromBlockState(containedBlock, sourceBlockState)) {
+            original = accessor.sulfursphere$getModelParts();
+        }
+        // Blocks drawn by a special renderer (chests, for example) still have a model part, but one
+        // without any quad: warping it would leave the sphere empty.
+        if (original == null || original.stream().allMatch(part -> collectQuads(part).isEmpty())) {
+            SphereGeneratedModelPart fallback = createFallbackSphere();
+            if (fallback != null) {
+                accessor.sulfursphere$setModelParts(List.of(fallback));
             }
+            return;
         }
 
         List<BlockStateModelPart> wrapped = new ArrayList<>(original.size());
@@ -92,12 +93,15 @@ public final class SulfurContainedBlockSphere {
     }
 
     private static SphereBlockStateModelPart.Bounds computeBounds(BlockStateModelPart part) {
-        List<BakedQuad> allQuads = new ArrayList<>();
-        allQuads.addAll(part.getQuads(null));
+        return SphereBlockStateModelPart.computeBounds(collectQuads(part));
+    }
+
+    private static List<BakedQuad> collectQuads(BlockStateModelPart part) {
+        List<BakedQuad> allQuads = new ArrayList<>(part.getQuads(null));
         for (Direction direction : Direction.values()) {
             allQuads.addAll(part.getQuads(direction));
         }
-        return SphereBlockStateModelPart.computeBounds(allQuads);
+        return allQuads;
     }
 
     private static boolean rebuildModelPartsFromBlockState(BlockModelRenderState containedBlock, BlockState sourceBlockState) {
@@ -126,12 +130,7 @@ public final class SulfurContainedBlockSphere {
             return null;
         }
 
-        AbstractTexture texture = minecraft.getTextureManager().getTexture(TextureAtlas.LOCATION_BLOCKS);
-        if (!(texture instanceof TextureAtlas atlas)) {
-            return null;
-        }
-
-        TextureAtlasSprite sprite = atlas.missingSprite();
+        TextureAtlasSprite sprite = minecraft.getAtlasManager().getAtlasOrThrow(AtlasIds.BLOCKS).missingSprite();
         Material.Baked particle = new Material.Baked(sprite, false);
         BakedQuad.MaterialInfo materialInfo = BakedQuad.MaterialInfo.of(
                 particle,

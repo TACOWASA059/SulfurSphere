@@ -76,13 +76,14 @@ public final class SphereGeneratedModelPart implements BlockStateModelPart {
                 Vector3f c = spherePoint(t1, p1);
                 Vector3f d = spherePoint(t0, p1);
 
-                Direction direction = dominantDirection(a, b, c);
+                // a -> d -> c -> b winds counter-clockwise seen from outside, so the near side is the one drawn.
+                Direction direction = dominantDirection(a, d, c);
                 BakedQuad quad = new BakedQuad(
-                        a, b, c, d,
-                        packUV(u0, v0),
-                        packUV(u0, v1),
-                        packUV(u1, v1),
-                        packUV(u1, v0),
+                        a, d, c, b,
+                        packUV(materialInfo, u0, v0),
+                        packUV(materialInfo, u1, v0),
+                        packUV(materialInfo, u1, v1),
+                        packUV(materialInfo, u0, v1),
                         direction,
                         materialInfo
                 );
@@ -120,7 +121,10 @@ public final class SphereGeneratedModelPart implements BlockStateModelPart {
         );
     }
 
-    private static long packUV(float u, float v) {
+    /** Maps the 0..1 sphere coordinates onto the sprite; baked quads carry atlas coordinates. */
+    private static long packUV(MaterialInfo materialInfo, float s, float t) {
+        float u = materialInfo.sprite().getU(s);
+        float v = materialInfo.sprite().getV(t);
         long lo = Integer.toUnsignedLong(Float.floatToRawIntBits(u));
         long hi = Integer.toUnsignedLong(Float.floatToRawIntBits(v)) << 32;
         return hi | lo;
